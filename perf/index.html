@@ -1,0 +1,43 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icone-32.png"><link rel="apple-touch-icon" href="icone-180.png">
+<meta name="theme-color" content="#f3f5fa"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Perf"><title>Perf</title>
+<style>html,body{margin:0;height:100%;background:#f3f5fa;display:grid;place-items:center;font-family:-apple-system,system-ui,sans-serif;color:#5b6478}img{width:88px;height:88px;border-radius:22px}</style></head>
+<body><div style="text-align:center;padding:20px"><img src="icone-192.png" alt="Perf"><p id="m"></p></div>
+<script>
+(function () {
+  var API = "https://script.google.com/macros/s/AKfycbwcwLWVZ7Zegcse32ON0Fm9zPKrGNsc7PI9Q7ZeFH0JO4JyUFeuPOmQj9xeDx_6hAwNlQ/exec";
+  function lire(x) { try { return localStorage.getItem(x); } catch (e) { return null; } }
+  function garder(x, v) { try { localStorage.setItem(x, v); return true; } catch (e) { return false; } }
+  function dire(t) { var m = document.getElementById('m'); if (m) m.textContent = t; }
+  function demander(fn, args) {
+    return fetch(API, { method: 'POST', body: JSON.stringify({ fn: fn, args: args }) }).then(function (r) { return r.json(); }).then(function (r) { if (!r.ok) throw new Error(r.e); return r.r; });
+  }
+  function afficher(html) { document.open(); document.write(html); document.close(); }
+  function ouvrir(role) {
+    var c = 'plb_page_' + role, memo = null;
+    try { memo = JSON.parse(lire(c) || 'null'); } catch (e) {}
+    var recue = demander('apiPage', [k, role, memo ? memo.h : '']);
+    if (memo && memo.html) {
+      window.PERF_MAJ = recue.then(function (p) { return !!p.html && garder(c, JSON.stringify(p)); }).catch(function () { return false; });
+      afficher(memo.html);
+    } else recue.then(function (p) { garder(c, JSON.stringify(p)); afficher(p.html); }).catch(souci);
+  }
+  // Le vrai message du serveur, ou « Pas de connexion » seulement quand c'est le cas
+  function souci(e) { dire(navigator.onLine === false || /fetch|network|load failed/i.test(e && e.message || '') ? 'Pas de connexion. Réessaie dans un instant.' : 'Perf ne répond pas : ' + (e && e.message || 'erreur inconnue')); }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+  var q = new URLSearchParams(location.search), k = (q.get('k') || '').replace(/[^a-zA-Z0-9]/g, '');
+  if (q.get('parent')) return ouvrir('athlete'); // page de l'accord d'un parent
+  var garde = lire('plb_k') || '', duLien = !!k;
+  if (!k) k = garde;
+  if (!k) return ouvrir('athlete'); // écran de connexion
+  // Un lien d'athlète ouvert sur l'ordinateur du staff ne remplace pas son accès
+  function retenir(r) { if (duLien && !(r === 'athlete' && garde && lire('plb_role_' + garde) === 'coach')) garder('plb_k', k); }
+  var role = lire('plb_role_' + k);
+  if (role) { retenir(role); return ouvrir(role); }
+  demander('apiRole', [k]).then(function (r) {
+    if (!r) { if (k === garde) { try { localStorage.removeItem('plb_k'); } catch (e) {} k = ''; return ouvrir('athlete'); } dire('Lien invalide ou expiré.'); return; }
+    garder('plb_role_' + k, r); retenir(r); ouvrir(r);
+  }).catch(souci);
+})();
+</script></body></html>
